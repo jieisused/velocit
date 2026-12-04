@@ -1,9 +1,7 @@
 package gg.playit.messages;
 
-import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.Arrays;
 
 public class ControlFeedReader {
 
@@ -49,31 +47,42 @@ public class ControlFeedReader {
                 return res;
             }
 
+            if (responseType == 8) {
+                return new UdpChannelDetails(readAddress(in), readToken(in));
+            }
+
             throw new DecodeException("response type not implemented yet: " + responseType);
         }
 
-        if (feedType == 2) {
+        if (feedType == 3) {
             var res = new NewClient();
-            res.connectAddr = new SocketAddr();
-            res.connectAddr.readFrom(in);
-
-            res.peerAddr = new SocketAddr();
-            res.peerAddr.readFrom(in);
-
-            res.claimAddress = new SocketAddr();
-            res.claimAddress.readFrom(in);
-
-            var tokenLength = in.getLong();
-            res.claimToken = new byte[(int) tokenLength];
-            in.get(res.claimToken);
-
-            res.tunnelServerId = in.getLong();
-            res.dataCenterId = in.getInt();
-
+            res.connectAddr = readAddress(in);
+            res.peerAddr = readAddress(in);
+            in.getInt(); // Data center ID
+            res.tunnelId = in.getLong();
+            res.portOffset = Short.toUnsignedInt(in.getShort());
+            res.claimAddress = readAddress(in);
+            res.claimToken = readToken(in);
             return res;
         }
 
         throw new DecodeException("feed type not implemented yet: " + feedType);
+    }
+
+    private static SocketAddr readAddress(ByteBuffer in) {
+        var address = new SocketAddr();
+        address.readFrom(in);
+        return address;
+    }
+
+    private static byte[] readToken(ByteBuffer in) {
+        long length = in.getLong();
+        if (length <= 0 || length > in.remaining()) {
+            throw new DecodeException("invalid token length: " + length);
+        }
+        var token = new byte[(int) length];
+        in.get(token);
+        return token;
     }
 
     public interface ControlFeed {
@@ -84,21 +93,11 @@ public class ControlFeedReader {
         public SocketAddr peerAddr;
         public SocketAddr claimAddress;
         public byte[] claimToken;
-        public long tunnelServerId;
-        public int dataCenterId;
-
-        @Override
-        public String toString() {
-            return "NewClient{" +
-                    "connectAddr=" + connectAddr +
-                    ", peerAddr=" + peerAddr +
-                    ", claimAddress=" + claimAddress +
-                    ", claimToken=" + Arrays.toString(claimToken) +
-                    ", tunnelServerId=" + tunnelServerId +
-                    ", dataCenterId=" + dataCenterId +
-                    '}';
-        }
+        public long tunnelId;
+        public int portOffset;
     }
+
+    public record UdpChannelDetails(SocketAddr address, byte[] token) implements ControlFeed {}
 
     public static class AgentRegistered implements ControlFeed {
         public long requestId;

@@ -2,15 +2,21 @@ package gg.playit.api;
 
 import java.io.IOException;
 
-public class ApiError extends IOException {
-    public final String requestBody;
-    public final String responseBody;
-    public final int statusCode;
+public final class ApiError extends IOException {
+    private final int status;
+    private final String reason;
 
-    public ApiError(int statusCode, String requestBody, String responseBody) {
-        super("Api error code: " + statusCode + ", req: " + requestBody + ", res: " + responseBody);
-        this.requestBody = requestBody;
-        this.responseBody = responseBody;
-        this.statusCode = statusCode;
+    public ApiError(String path, int status, String reason) {
+        super("Playit " + path + " returned HTTP " + status + (reason.isEmpty() ? "" : " (" + reason + ")"));
+        this.status = status;
+        this.reason = reason;
+    }
+
+    public int status() {
+        return status;
+    }
+
+    public String reason() {
+        return reason;
     }
 }

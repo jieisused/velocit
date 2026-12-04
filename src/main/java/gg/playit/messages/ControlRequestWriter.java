@@ -17,10 +17,9 @@ public class ControlRequestWriter {
         private ByteBuffer out;
 
         public void ping(long now, AgentSessionId sessionId) {
-            /* write ping id */
-            out.putInt(1);
-
+            out.putInt(6);
             out.putLong(now);
+            out.put((byte) 0); // No current latency estimate.
             if (sessionId == null) {
                 out.put((byte) 0);
             } else {
@@ -39,6 +38,12 @@ public class ControlRequestWriter {
 
         public void registerBytes(byte[] signedRegisterBytes) {
             out.put(signedRegisterBytes);
+            this.out = null;
+        }
+
+        public void setupUdp(AgentSessionId sessionId) {
+            out.putInt(4);
+            sessionId.writeTo(out);
             this.out = null;
         }
     }

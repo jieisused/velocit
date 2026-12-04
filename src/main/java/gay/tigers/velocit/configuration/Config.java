@@ -2,44 +2,43 @@ package gay.tigers.velocit.configuration;
 
 import com.moandjiezana.toml.Toml;
 import com.moandjiezana.toml.TomlWriter;
-import org.slf4j.Logger;
 
-import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
-public class Config {
-    private static final String DIR_LOCATION = "plugins/velocit";
-    private static final String CONFIGURATION_LOCATION = DIR_LOCATION + "/config.toml";
+public final class Config {
+    public final VelocitConfig settings;
+    private final Path file;
 
-    private final Logger logger;
-
-    public VelocitConfig Current;
-
-    public Config(Logger logger){
-        this.logger = logger;
-        File file = new File(CONFIGURATION_LOCATION);
-        if(!file.exists()){
-            new File(DIR_LOCATION).mkdirs();
-            Current = new VelocitConfig();
-            Save();
-            return;
+    public Config(Path directory) throws IOException {
+        Files.createDirectories(directory);
+        file = directory.resolve("config.toml");
+        if (Files.exists(file)) {
+            try {
+                settings = new Toml().read(file.toFile()).to(VelocitConfig.class);
+            } catch (RuntimeException e) {
+                throw new IOException("Invalid Velocit TOML configuration");
+            }
+        } else {
+            settings = new VelocitConfig();
+            save();
         }
-        Toml toml = new Toml().read(file);
-        Current = toml.to(VelocitConfig.class);
     }
 
-    public void Save(){
-        File file = new File(CONFIGURATION_LOCATION);
-        TomlWriter tomlWriter = new TomlWriter();
-        String s = tomlWriter.write(Current);
+    public void save() throws IOException {
+        Path temporary = Files.createTempFile(file.getParent(), "config-", ".toml");
         try {
-            FileWriter fileWriter = new FileWriter(file);
-            fileWriter.write(s);
-            logger.info("Saving: " + s);
-            fileWriter.close();
-        } catch (IOException e) {
-            logger.error("Cannot write default config to file!");
+            Files.writeString(temporary, new TomlWriter().write(settings));
+            try {
+                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
         }
     }
 }
